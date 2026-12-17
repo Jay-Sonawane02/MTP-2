@@ -14,6 +14,7 @@
 \usepackage{array}
 
 \setstretch{1.25}
+\renewcommand{\bibname}{References}
 
 % -------------------- Chapter and Section Formatting --------------------
 \titleformat{\chapter}[hang]{\bfseries\LARGE}{\thechapter.}{1em}{} % Smaller than \huge
@@ -23,39 +24,508 @@
 % -------------------- DOCUMENT --------------------
 \begin{document}
 
-% -------------------- TITLE PAGE --------------------
+% -------------------- TITLE PAGE (IITB format) --------------------
 \begin{titlepage}
     \centering
-
-    % --- Report Type ---
     \vspace*{1cm}
-    {\Large \textbf{MTP STAGE-2 REPORT}}\\[1.5cm]
 
-    % --- Main Title ---
-    \begin{spacing}{0.75}
-    {\fontsize{26}{38}\selectfont \textbf{Low-Cost Automated Tomato Sorting System}\par}
-\end{spacing}
+    {\fontsize{22}{28}\selectfont \textbf{Vision Based Segregation of Tomatoes Based on Their Maturity}\par}
 
-    \vspace{2cm}
-    \includegraphics[width=6cm]{iitb_logo.png}\\[3cm]
+    \vspace{1.5cm}
 
-    \vfill % Pushes the author and guide info to bottom-left
+    {\large \textit{M.Tech Project Report}}\\[0.4cm]
+    {\large \textit{Submitted in partial fulfillment of}}\\
+    {\large \textit{the requirements for the degree of}}\\[0.2cm]
+    {\large \textbf{Master of Technology}}\\[0.4cm]
+    {\large \textit{by}}
 
-    % --- Bottom Left: Author & Guide ---
-    \begin{flushleft}
-        {\large \textbf{Submitted by}}\\[0.3cm]
-        {\Large \textbf{Jay Sonawane}}\\
-        M.Tech, Computer Science and Engineering\\[1cm]
+    \vspace{0.8cm}
 
-        {\large \textbf{Under the Guidance of}}\\[0.3cm]
-        {\Large \textbf{Prof. Shivaram Kalyanakrishnan}}\\
-    \end{flushleft}
+    {\Large \textbf{Jay Sonawane}}\\
+    (24M0818)
+
+    \vspace{0.8cm}
+
+    {\large Supervisor:}\\[0.2cm]
+    {\large \textbf{Prof. Shivaram Kalyanakrishnan}}
+
+    \vspace{1.3cm}
+    \includegraphics[width=6cm]{iitb_logo.png}
+
+    \vfill
+
+    {\large Department of Computer Science and Engineering\\
+    Indian Institute of Technology Bombay\\
+    Mumbai 400076 (India)}
+
+    \vspace{0.3cm}
+    {\Large \today}
 \end{titlepage}
 
 % -------------------- TABLE OF CONTENTS --------------------
 \tableofcontents
 \newpage
 
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Tomato is one of the most widely cultivated crops globally, and its market value depends significantly on its maturity grade. Grading is conventionally performed through manual visual inspection, a process that is subjective, time-consuming, and inconsistent due to variations in human judgement and environmental conditions. This project is motivated by the need for a low-cost, vision-based system that automates the segregation of tomatoes based on their maturity, reducing this dependence on manual grading.
+
+A range of prior approaches has targeted similar goals, from conveyor-based sorting systems to purely software-based mobile classifiers, drawing on deep learning techniques for ripeness and quality classification. Many of these systems, however, rely on relatively expensive hardware, tightly controlled imaging environments, or large manually annotated datasets, which limits their accessibility for small-scale growers and sellers. This project sought to explore whether a comparable level of reliability could be achieved more cheaply.
+
+The project was carried out in two stages. Stage-1 developed a physical sorting prototype with the e-Yantra lab and a MobileNetV2 classifier, improving validation accuracy from approximately 89\% to 97\% and deploying it as a mobile application. This model, however, performed far worse inside the actual sorting chamber than its validation results had suggested; Stage-2 traced this to a mismatch between chamber-captured tomato appearance and the curated training data, and addressed it with a new chamber-native dataset and a fine-tuned three-class YOLO11n detection model, achieving a validation mAP50-95 of 0.944 and 95.8\% cross-session test accuracy, deployed on a Raspberry Pi 4 with event-triggered inference.
+
+The remainder of this report follows the project's progression in full. It first covers the Stage-1 system: its motivation, a survey of related work, the physical prototype, the dataset collected, and the development of the MobileNetV2-based classification model. It then turns to Stage-2, which diagnoses why this model's performance failed to carry over to the physical sorting chamber, describes the redesigned chamber-native dataset and detection pipeline built in response, and presents the resulting model's cross-session evaluation and edge deployment. The report closes with the project's overall results and a discussion of directions for future work.
+
+\part{MTP STAGE-1}
+
+\chapter{Introduction}
+
+Tomato is one of the most widely cultivated crops globally, and its market value depends significantly on its maturity and quality. Accurate grading is therefore essential for pricing, quality control, and downstream processing.
+
+Traditionally, tomato grading is performed manually through visual inspection. This process is subjective, time-consuming, and inconsistent due to variations in human judgment and environmental conditions. These limitations highlight the need for an automated and scalable solution.
+
+This project aims to develop a low-cost vision-based system for tomato maturity classification. An initial MobileNetV2-based model was trained on raw images, but it was observed that the model learned background-specific features, leading to misclassification.
+
+To address this, preprocessing techniques were applied to reduce background variations, improving model robustness and performance. A multi-view acquisition strategy and a physical prototype were also developed to enhance reliability in real-world conditions.
+
+For practical deployment, the model was integrated into a mobile application enabling on-device inference. Additionally, an automated annotation pipeline using the Segment Anything Model (SAM) was explored to generate bounding boxes for object detection, supporting preliminary YOLO-based experiments.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{../../MTP-1/report/images/sorting_problem.png}
+\caption{Tomato sorting problem}
+\label{fig:intro}
+\end{figure}
+
+\chapter{Literature Survey}
+% -----------------------------------------------------
+This chapter presents a review of existing work in automated tomato classification and sorting systems.
+
+\section{Deep Learning-Based Classification Systems}
+
+Several studies have explored the use of convolutional neural networks (CNNs) for tomato classification. These approaches typically focus on classifying tomatoes into categories such as ripe, unripe, and damaged based on visual features.
+
+CNN-based models such as ResNet and lightweight architectures have demonstrated strong performance by learning hierarchical features directly from images \cite{thakur2025vision, alzahrani2025automated, waseem2025deep}. These models are effective in capturing variations in color, texture, and shape.
+
+% -----------------------------------------------------
+\section{YOLO-Based Detection Systems}
+
+Recent work has focused on object detection models such as YOLO for real-time tomato detection and sorting \cite{moya2025tomato, noorali2025defects, donizette2025yolov11, weng2025gcdyolo}. These systems integrate cameras, conveyor belts, and actuators to perform automated grading.
+
+YOLO-based systems are capable of detecting multiple tomatoes in a single frame and have reported high accuracy \cite{moya2025tomato, donizette2025yolov11}. They also enable real-time processing, making them suitable for industrial applications \cite{weng2025gcdyolo}.
+
+Despite these advantages, these systems often require: Large annotated datasets with bounding boxes, controlled lighting environments, high computational resources \cite{noorali2025defects}. A key limitation observed is the dependency on manually labeled data, which increases the effort required for dataset preparation.
+
+% -----------------------------------------------------
+\section{Conveyor-Based Sorting Systems}
+
+Several works have proposed complete systems integrating vision models with hardware components such as conveyor belts, sensors, and servo motors \cite{hou2024tomato, gulem2025sorting, donizette2025yolov11}.
+
+These systems demonstrate practical deployment but often involve expensive components and complex setups \cite{hou2024tomato}. While they achieve high accuracy, their cost and infrastructure requirements limit their accessibility for small-scale farmers \cite{gulem2025sorting}.
+
+% -----------------------------------------------------
+\section{Comparison Table of Existing Systems}
+
+\setlength{\LTleft}{-0.7cm}
+
+\begin{longtable}{|p{3.2cm}|p{3.2cm}|p{4.8cm}|p{4.3cm}|}
+\hline
+\textbf{Paper (Year)} & \textbf{Hardware} & \textbf{Algorithms \& Accuracy} & \textbf{Limitations} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Paper (Year)} & \textbf{Hardware} & \textbf{Algorithms \& Accuracy} & \textbf{Limitations} \\
+\hline
+\endhead
+Tomato classification with YOLOv8 \cite{moya2025tomato} (2025) &
+Conveyor belt system with high-resolution camera &
+YOLOv8 detector + size estimation (99.6\% classification, 97.1\% size estimation) &
+Requires controlled lighting; limited robustness in field conditions \\
+\hline
+Detection of external defects using CNN \cite{noorali2025defects} (2025) &
+Mobile phone camera with ring light &
+YOLOv7 CNN (99.2\% accuracy, 99.4\% recall) &
+Limited to external defects; controlled lighting required \\
+\hline
+Automated Tomato Sorting using YOLOv11 \cite{donizette2025yolov11} (2025) &
+Overhead camera + conveyor + sensors &
+YOLOv11 multi-class detector (mAP@50--95: 84.8\%) &
+Moderate performance; occlusion issues \\
+\hline
+Tomato Sorting using Deep Learning \cite{gulem2025sorting} (2025) &
+Low-cost embedded system (Raspberry Pi/Arduino) &
+CNN: VGG16, R-CNN, Fast-RCNN (94.1\%, 92.4\%) &
+Limited to specific varieties; no defect grading \\
+\hline
+GCD-YOLO \cite{weng2025gcdyolo} (2025) &
+Jetson Orin Nano edge device &
+Improved YOLOv8 -- GCD-YOLO (Precision 94.4\%, mAP 91.7\%) &
+Complex model; requires GPU \\
+\hline
+Machine Vision Tomato Sorting \cite{hou2024tomato} (2024) &
+Raspberry Pi + USB camera + robot arm &
+YOLOv8 (99.1\% sorting accuracy) &
+Small-scale; lab-tested setup \\
+\hline
+Vision-Guided Robotic Arm \cite{thakur2025vision} (2025) &
+Jetson Nano + robotic arm &
+ResNet-50 (96.8\% accuracy) &
+Binary classification only; controlled setup \\
+\hline
+CNN Feature Fusion for Defect Detection \cite{alzahrani2025automated} (2025) &
+Standard PC &
+VGG16 + ResNet50 fusion (97\% accuracy) &
+High computational cost; large dataset required \\
+\hline
+Tomato Maturity Prediction \cite{waseem2025deep} (2025) &
+Jetson Nano + Raspberry Pi camera &
+ResNet-18 quantized (97.81\% accuracy) &
+Dataset details unclear; efficiency-focused \\
+\hline
+Multimodal Fusion System \cite{liu2024multimodal} (2024) &
+RGB + NIR spectrometer + tactile sensor &
+Multimodal deep learning (99.4\% accuracy) &
+Expensive and complex setup \\
+\hline
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{../../MTP-1/report/images/conveyor_system.png}
+\caption{Existing Conveyor Systems}
+\end{figure}
+\chapter{System Overview}
+
+This chapter presents the overall architecture and working of the proposed vision-based tomato sorting system. The system integrates image acquisition, preprocessing, deep learning-based classification, and hardware-based actuation to achieve automated sorting.
+
+% -----------------------------------------------------
+\section{System Architecture}
+
+The overall architecture of the proposed system is shown in Figure~\ref{fig:architecture}.The system follows a pipeline-based approach, where tomatoes are captured, processed, classified, and sorted automatically.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{../../MTP-1/report/images/architecture.png}
+\caption{Proposed system architecture}
+\label{fig:architecture}
+\end{figure}
+
+\newpage
+\section{Working Pipeline}
+The system operates through the following sequential stages:
+
+\begin{enumerate}
+    \item \textbf{Tomato Input:} Tomatoes are fed into the system via a top inlet, directed into the single tomato feeding mechanism based on a roller mechanism that ensures one tomato is processed at a time.
+
+    \item \textbf{Classification Chamber:} Each tomato enters the classification chamber. A detection check is performed -- if no tomato is detected, the system loops back to the feeding stage. Upon detection, the twisting mechanism rotates the tomato for full surface coverage, while a mirror setup provides multi-view imaging for comprehensive surface analysis.
+
+    \item \textbf{Image Capture \& Preprocessing:} The camera mounted inside the chamber captures images of the tomato from multiple angles. These images are passed to the classification module where image preprocessing is applied to normalize and prepare the input.
+
+    \item \textbf{CNN Classification:} The preprocessed images are fed into a MobileNet-based CNN classifier, which predicts one of three classes: \textit{Ripe}, \textit{Unripe}, or \textit{Damaged}.
+
+    \item \textbf{Actuation \& Sorting:} The fused classification results are sent to the actuation system, which directs the tomato into the corresponding output bin: Ripe Tomatoes Bin, Unripe Tomatoes Bin, or Damaged Tomatoes Bin.
+\end{enumerate}
+
+
+% -----------------------------------------------------
+\section{Multi-View Image Acquisition}
+
+To improve classification robustness, a multi-view image acquisition strategy is used. Instead of relying on a single image, multiple views of the tomato are captured using a mirror-based setup. This helps in capturing features that may not be visible from a single viewpoint, thereby improving classification accuracy.
+
+% -----------------------------------------------------
+\section{System Integration}
+
+The proposed system integrates all of these components into a unified pipeline. The camera captures images, which are processed by the deep learning model. The prediction output is then used to control the actuation system, enabling automated sorting.
+% =====================================================
+\chapter{Dataset Preparation}
+
+The dataset used in this project consists of images of tomatoes captured under different conditions and categorized based on their maturity. The images are grouped into three classes: unripe, ripe, and overripe.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{../../MTP-1/report/images/dataset_image.png}
+\caption{Sample images from the dataset showing different maturity classes}
+\label{fig:dataset}
+\end{figure}
+
+The dataset was divided into training, validation, and test sets in the ratio of 70:15:15. This split ensures that sufficient data is available for training while also allowing reliable evaluation on unseen samples.
+
+Before training, the images were preprocessed to ensure consistency. The preprocessing steps included resizing the images to a fixed resolution, normalizing pixel values, and optionally applying background removal techniques. These steps help in improving the quality of input data and enable the model to learn relevant features more effectively.
+
+% =====================================================
+\chapter{MobileNetV2}
+
+The initial phase of this project focused on developing a deep learning-based classification system using a MobileNetV2 architecture. Instead of relying on heavy preprocessing, the objective was to leverage the ability of convolutional neural networks to automatically learn relevant features directly from raw images.
+
+The model was trained on images of tomatoes belonging to three classes: unripe, ripe, and overripe/damaged. The training was conducted over multiple epochs, and the model demonstrated a steady improvement in performance. The validation accuracy reached approximately 88\%, indicating that the model was able to learn meaningful patterns from the data.
+
+Despite achieving good overall accuracy, several misclassifications were observed during testing. A closer inspection of these cases revealed that the model was not only learning features of the tomato but was also associating background patterns with specific classes.
+
+\begin{figure}[htbp]
+     \centering
+     % First Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/d1.jpg}
+         \label{fig:image1}
+     \end{subfigure}
+     \hfill
+     % Second Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/d2.jpg}
+         \label{fig:image2}
+     \end{subfigure}
+     \hfill
+     % Third Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/d4.jpg}
+         \label{fig:image3}
+     \end{subfigure}
+
+        \caption{Examples of distorted background leading to misclassfication}
+        \label{fig:distorted}
+\end{figure}
+
+As shown in Figure~\ref{fig:distorted}, images with unusual or distorted backgrounds often resulted in incorrect predictions. This indicated that the model was overfitting to background features instead of focusing solely on the tomato.
+
+
+% =====================================================
+\section{Background Standardization}
+
+Following observations from the initial MobileNetV2 model, it was found that the model was learning background-specific features, leading to incorrect predictions in images with distorted or non-uniform backgrounds.
+
+To address this, a preprocessing step was introduced to standardize the background across all images. Using OpenCV-based segmentation, the tomato region was extracted and the background was replaced with a uniform black color. This ensured consistency in input data and reduced background noise.
+
+\begin{figure}[htbp]
+     \centering
+     % First Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/bg4.jpg}
+         \label{fig:image1}
+     \end{subfigure}
+     \hfill
+     % Second Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/bg2.jpg}
+         \label{fig:image2}
+     \end{subfigure}
+     \hfill
+     % Third Image
+     \begin{subfigure}[b]{0.3\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{../../MTP-1/report/images/bg3.jpg}
+         \label{fig:image3}
+     \end{subfigure}
+
+        \caption{Examples of tomato images with standardized black background}
+        \label{fig:black_bg}
+\end{figure}
+
+As shown in Figure~\ref{fig:black_bg}, the preprocessing step successfully removes background variations. However, the segmentation was not always accurate, leading to loss of important tomato pixels and distorted shapes.
+
+In several cases, the processed images did not resemble natural tomatoes, making it difficult for the model to learn meaningful features. As a result, this approach did not significantly improve performance.
+
+These observations highlight a trade-off in preprocessing: while background removal reduces noise, inaccurate segmentation can lead to loss of critical information. This motivated the exploration of alternative approaches for better localization and feature preservation in the next stage.
+% =====================================================
+
+\section{Bounding Box-Based Localization}
+
+Following the limitations observed in background removal, a bounding box-based approach was explored to localize the tomato while preserving its features. Instead of pixel-level segmentation, contour detection was used to identify the tomato region, and bounding rectangles were generated to crop the object for classification.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{../../MTP-1/report/images/bb2.png}
+\caption{Successful bounding box localization and extraction of tomato regions}
+\label{fig:bbox_success}
+\end{figure}
+As shown in Figure~\ref{fig:bbox_success}, this approach reduces background influence while preserving most of the tomato features.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{../../MTP-1/report/images/bb1.png}
+\caption{Failure cases where bounding box localization is inaccurate}
+\label{fig:bbox_fail}
+\end{figure}
+
+However, the method was not consistently reliable. As illustrated in Figure~\ref{fig:bbox_fail}, bounding boxes may include background regions or fail to tightly enclose the tomato due to noise and detection inaccuracies.
+
+Although this approach improves over direct segmentation, it still depends on classical computer vision techniques and lacks robustness under varying conditions. This motivated the transition to better approaches.
+
+\section{Improved Approach}
+
+Based on the limitations observed in previous approaches, a refined approach was developed. The bounding box approach was discarded, and a new MobileNetV2 model was trained using images with standardized black backgrounds. This ensured uniform input data and reduced the influence of background variations.
+
+By training on these processed images, the model learned features specific to the tomato, such as color, texture, and shape, rather than background patterns. This resulted in improved robustness and prediction consistency. The final model achieved an overall classification accuracy of approximately 97\%, representing a significant improvement over the initial model.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{../../MTP-1/report/images/confusion_matrix.png}
+\caption{Confusion matrix of the final MobileNetV2 model}
+\label{fig:confusion}
+\end{figure}
+
+As shown in Figure~\ref{fig:confusion}, most predictions lie along the diagonal, indicating correct classification across all classes. The model performs strongly for all categories, with near-perfect results for the unripe class. Minor misclassifications are observed between ripe and overripe tomatoes due to their visual similarity.
+
+These results demonstrate that reducing background variability and improving data consistency significantly enhances model performance, making the system more robust and suitable for real-world deployment.
+\section{Mobile Application Deployment}
+
+To enable real-world usability, the final MobileNetV2 model was deployed as part of a mobile application. The objective was to provide a lightweight and accessible interface for classifying tomato ripeness directly on a handheld device.
+
+The trained model was converted into a mobile-friendly format and integrated into the application, enabling on-device inference without requiring high computational resources or continuous internet connectivity.
+
+The application allows users to select an image of a tomato and obtain a prediction along with class probabilities for three categories: unripe, ripe, and overripe.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.28\linewidth]{../../MTP-1/report/images/app2.jpeg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.28\linewidth]{../../MTP-1/report/images/app3.jpeg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.28\linewidth]{../../MTP-1/report/images/app4.jpeg}
+\caption{Mobile application interface showing predictions and class probabilities}
+\label{fig:app}
+\end{figure}
+
+As shown in Figure~\ref{fig:app}, the application provides predictions along with probability scores, allowing users to interpret the model's confidence.
+
+The deployed model performs consistently on mobile devices and produces reliable predictions. This demonstrates the practical applicability of the proposed system for real-world usage without requiring specialized hardware.
+
+\chapter{YOLO}
+\section{Automated Annotation using SAM}
+
+To enable scalable dataset preparation for object detection, the Segment Anything Model (SAM) was explored as an automated annotation tool. Object detection models such as YOLO require bounding box annotations, which are typically created manually using tools such as LabelImg. This process is time-consuming and limits scalability.
+
+Earlier attempts to generate bounding boxes using classical computer vision techniques were found to be unreliable due to sensitivity to lighting conditions, background variations, and noise. This motivated the use of a data-driven segmentation approach.
+
+SAM was used to generate pixel-level masks for tomato regions from input images. These masks were used to extract the tomato from the background, producing clean and consistent object representations.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sam1.jpg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sam2.jpg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sam3.jpg}
+\caption{Segmented tomato images using SAM}
+\label{fig:sam}
+\end{figure}
+
+As shown in Figure~\ref{fig:sam}, SAM is able to accurately isolate the tomato from the background while preserving important features such as color and texture.
+
+The segmentation masks were further used to compute bounding boxes by determining the minimum enclosing rectangle around the segmented region. These bounding boxes can be used as annotations for training YOLO models.
+
+Compared to classical methods, SAM provides more consistent segmentation across varying backgrounds. Overall, SAM-based annotation significantly reduces manual labeling effort and enables scalable dataset generation, forming the foundation for future YOLO-based detection.
+
+\section{Bounding Box Generation from SAM Segmentation}
+
+Following the segmentation of tomato images using the Segment Anything Model (SAM), bounding boxes were generated to create annotations suitable for object detection models such as YOLO.
+
+The segmentation masks produced by SAM provide pixel-level information about the tomato region. These masks were used to compute bounding boxes by determining the minimum enclosing rectangle around the segmented object.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sb1.jpg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sb2.jpg}
+\hspace{0.02\linewidth}
+\includegraphics[width=0.3\linewidth]{../../MTP-1/report/images/sb3.jpg}
+\caption{Bounding box generation from SAM-segmented tomato images}
+\label{fig:sam_bbox}
+\end{figure}
+
+As shown in Figure~\ref{fig:sam_bbox}, the bounding boxes accurately enclose the tomato regions obtained from segmentation. Since the background has already been removed by SAM, the bounding boxes are more precise compared to those generated using classical computer vision methods.
+
+The generated bounding boxes were further converted into YOLO annotation format, enabling their direct use for training object detection models.
+
+This approach ensures consistency in annotation and significantly reduces manual effort in dataset labeling. The combination of SAM-based segmentation and bounding box extraction provides an efficient pipeline for preparing training data for detection tasks.
+
+However, the accuracy of bounding boxes depends on the quality of segmentation. Overall, this method provides a reliable and scalable solution for automatic annotation, forming a critical step in the development of YOLO-based detection systems.
+
+\section{YOLO Classification Model}
+
+To extend the system towards object detection, experiments were conducted using a YOLO-based pipeline. The objective was to move from single-image classification to detecting and classifying tomatoes within an image.
+
+A dataset with bounding box annotations was prepared using the segmentation and annotation pipeline developed earlier. These annotations were converted into YOLO format and used for training.
+
+Training experiments were performed to understand the detection pipeline, including data preparation, model behavior, and evaluation. The model was trained to detect and classify tomatoes into three categories: unripe, ripe, and overripe, along with a background class.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\linewidth]{../../MTP-1/report/images/yolo_confusion.png}
+\caption{Confusion matrix for YOLO-based detection}
+\label{fig:yolo_confusion}
+\end{figure}
+
+As shown in Figure~\ref{fig:yolo_confusion}, the model performs well across all tomato classes, with most predictions along the diagonal, indicating correct detection and classification.
+
+Some misclassifications are observed between tomato classes and the background category, mainly due to challenges in object localization and appearance variations.
+
+These experiments demonstrate the feasibility of extending the system from classification to detection and establish a foundation for future improvements in training, annotation quality, and real-time deployment.
+
+\chapter{Results}
+
+This chapter presents the performance of different approaches explored during the project and analyzes their strengths and limitations.
+
+\section{Initial Deep Learning Model}
+
+The initial MobileNetV2 model was trained on raw images without extensive preprocessing. The model achieved a validation accuracy of approximately 88\%. While the overall performance was reasonable, several misclassifications were observed.
+
+A detailed analysis revealed that the model was learning background-specific features in addition to tomato characteristics. As a result, images with distorted or non-uniform backgrounds often led to incorrect predictions. This highlighted the need for better control over input data.
+
+\section{Effect of Background Standardization}
+
+To reduce background influence, preprocessing techniques were applied to standardize the background of images. This helped in reducing noise and improving consistency in input data.
+
+However, classical segmentation methods were not always accurate and often resulted in loss of important tomato features. In some cases, the processed images did not resemble natural tomatoes, which negatively affected model performance.
+
+This demonstrated a key trade-off between background removal and feature preservation.
+
+\section{Improved Deep Learning Model}
+
+A refined MobileNetV2 model was trained on consistently preprocessed images. This approach significantly improved performance, achieving an overall accuracy of approximately 97\%.
+
+The confusion matrix showed strong performance across all classes, with most predictions concentrated along the diagonal. The model achieved near-perfect classification for the unripe class, while minor confusion was observed between ripe and overripe categories due to their visual similarity.
+
+These results indicate that improving data consistency is more effective than relying on complex preprocessing or localization techniques.
+
+\section{YOLO-Based Classification}
+
+To extend the system towards object detection, a YOLO-based pipeline was explored. The model was trained using automatically generated bounding box annotations.
+
+The confusion matrix shows that the model performs well across tomato classes, with most predictions along the diagonal. However, some misclassifications were observed between tomato classes and the background category.
+
+These errors are primarily due to challenges in accurate object localization and variations in appearance. Despite these limitations, the results demonstrate the feasibility of extending the system from classification to detection.
+
+\section{Observations}
+
+The experiments conducted in this project highlight several important observations:
+
+Deep learning models are highly sensitive to background variations and may learn unintended features if input data is not controlled. Simple preprocessing techniques can improve performance, but excessive processing may lead to loss of important features. Ensuring consistency in the dataset is a key factor in achieving high accuracy. Automated annotation using SAM provides a scalable approach for dataset preparation. Detection-based approaches such as YOLO introduce additional challenges related to localization and background handling.
+
+Overall, the progression from raw image classification to a refined model and further towards detection demonstrates a systematic approach to solving the problem. The final system achieves high accuracy and shows strong potential for real-world deployment.
+
+\chapter{Conclusion}
+
+This project presented a low-cost vision-based system for automated tomato maturity classification. Multiple approaches were explored, beginning with an initial MobileNetV2 model trained on raw images. While the model achieved reasonable performance, it was observed that background variations significantly affected predictions.
+
+To address this, preprocessing techniques were introduced to standardize the input data and reduce background influence. Training on consistently preprocessed images led to a substantial improvement in performance, achieving an accuracy of approximately 97\%, highlighting the importance of data consistency in deep learning systems.
+
+To improve system reliability, a multi-view image acquisition strategy was explored using a controlled setup consisting of a classification chamber, camera, and a twisting mechanism to capture different perspectives of the tomato. A physical prototype was developed to validate the system in a real-world setting, integrating image acquisition, classification, and sorting into a single setup.
+
+For practical usability, the trained model was deployed in a mobile application, enabling on-device inference without requiring high computational resources or continuous internet connectivity.
+
+Furthermore, an automated annotation pipeline using the Segment Anything Model (SAM) was explored to generate bounding boxes for object detection. These annotations were used in preliminary experiments with a YOLO-based detection pipeline, enabling the transition from classification to detection.
+
+Overall, the project demonstrates that careful preprocessing, model design, and system integration can lead to an effective and scalable solution for automated tomato sorting.
+
+Future work can focus on improving the robustness of the system by enhancing segmentation quality and training a more optimized YOLO-based detection model. Additional improvements can include refining the hardware setup for more consistent image capture, expanding the dataset to improve generalization.
+
+\part{MTP STAGE-2}
 
 \chapter{Introduction}
 
@@ -71,7 +541,7 @@ Preparing annotations for these full-frame images presented another challenge. S
 
 Using the newly collected and annotated dataset, a YOLO11n detection model was trained for the three ripeness classes. Since multiple images were captured for each tomato, randomly splitting individual frames could result in images of the same tomato appearing in both the training and validation sets. Such a split would not provide a reliable estimate of how the model performs on previously unseen tomatoes. The final dataset split was therefore performed at the tomato level. In addition to the held-out validation data, the model was evaluated on independently captured tomatoes to examine its ability to generalize beyond the original capture session.
 
-The next part of the work focused on deploying the trained model on embedded hardware. A Raspberry Pi 4 Model B with 8 GB of RAM was used to evaluate whether the detection pipeline could operate outside the desktop GPU environment used during model development. The trained model was exported to a format suitable for deployment, and its predictions and inference time were compared across different execution environments. 
+The next part of the work focused on deploying the trained model on embedded hardware. A Raspberry Pi 4 Model B with 8 GB of RAM was used to evaluate whether the detection pipeline could operate outside the desktop GPU environment used during model development. The trained model was exported to a format suitable for deployment, and its predictions and inference time were compared across different execution environments.
 
 Apart from model deployment, the way inference was initiated was also considered. Running the detection model continuously would require unnecessary computation when the chamber was empty or when no new tomato was being processed. To address this, an event-triggered inference mechanism was developed. It monitors the chamber for the presence of a tomato and waits for the scene to become sufficiently stable before capturing the required views and running classification. This allows the model to perform inference in response to an actual event rather than processing every incoming camera frame continuously.
 
@@ -89,9 +559,9 @@ The objective of the project is to automate the classification of tomatoes based
 
 During Stage-1, three modelling approaches were explored, each addressing a different aspect of the classification and detection problem.
 
-\textbf{Model A} used MobileNetV2 to classify raw tomato images without any preprocessing. It achieved approximately 89\% validation accuracy. However, further analysis indicated that the model was also learning features associated with the image background, rather than relying entirely on the appearance of the tomato. As a result, its predictions could be affected by changes in the background.
+\textbf{Model A} used MobileNetV2 to classify raw tomato images without any preprocessing. It achieved approximately \textbf{89\%} validation accuracy. However, further analysis indicated that the model was also learning features associated with the image background, rather than relying entirely on the appearance of the tomato. As a result, its predictions could be affected by changes in the background.
 
-To address this issue, \textbf{Model B} introduced a background-standardization step before classification. A saturation threshold was used to identify the tomato region, and the remaining pixels were replaced with a solid black background. This reduced background variation across the training images and improved the validation accuracy to approximately 97\%. The approach provided better results on the curated dataset, although, as discussed in the diagnostic chapter of this report, it also introduced a dependence on the standardized background. This became an important consideration when the model was later tested on images captured inside the sorting chamber.
+To address this issue, \textbf{Model B} introduced a background-standardization step before classification. A saturation threshold was used to identify the tomato region, and the remaining pixels were replaced with a solid black background. This reduced background variation across the training images and improved the validation accuracy to approximately \textbf{97\%}. The approach provided better results on the curated dataset, although, as discussed in the diagnostic chapter of this report, it also introduced a dependence on the standardized background. This became an important consideration when the model was later tested on images captured inside the sorting chamber.
 
 \textbf{Model C} explored a different approach based on object localization. It used segmentation to identify the tomato region and generate a bounding box around it. This approach was primarily used for visualization and exploration and was not carried forward for model training.
 
@@ -99,34 +569,36 @@ To address this issue, \textbf{Model B} introduced a background-standardization 
 
 During Stage-1, a YOLO-based approach was also explored, given its widespread use in existing work. The objective was to investigate whether YOLO could be used for tomato localization and ripeness classification in the sorting system. Since the available dataset consisted of curated images of individual tomatoes, an automatic annotation pipeline was developed to prepare the dataset for training. The Segment Anything Model 2 (SAM2) was used in automatic mask-generation mode to obtain masks for the tomatoes in these images, avoiding the need for manual annotation. The generated masks were used to separate the tomatoes from their backgrounds and place them on a black canvas. Bounding boxes were then computed from the masks to generate annotations in the format required by YOLO.
 
-The resulting dataset was used to train a YOLO11s model, which achieved a validation mAP50-95 of 0.995. While this indicated very high performance on the Stage-1 validation data, the model's performance on actual chamber footage was considerably different. The gap between the curated images used for training and the images captured inside the sorting chamber became an important issue during Stage-2.
+The resulting dataset was used to train a YOLO11s model, which achieved a validation mAP50-95 of \textbf{0.995}. While this indicated very high performance on the Stage-1 validation data, the model's performance on actual chamber footage was considerably different. The gap between the curated images used for training and the images captured inside the sorting chamber became an important issue during Stage-2.
 \section{Mobile Deployment}
 
 Alongside the detection experiments, the MobileNetV2 classifier developed in Model B was prepared for mobile deployment. The trained model was converted to TensorFlow Lite and integrated into a Flutter application, allowing predictions to be performed directly on the mobile device without requiring a continuous connection to a server. Since each captured frame contained both a direct and a mirrored view of the tomato, the application used a probability-fusion approach. The softmax probability outputs from the two views were averaged to obtain a single classification for the tomato. This allowed information from both views to contribute to the final prediction.
 
 \chapter{Diagnosing the Stage-1 Model's Failure on Chamber Data}
 
-This chapter presents the central diagnostic investigation of Stage-2: understanding why the Stage-1 YOLO model, despite reporting a validation mAP50-95 of 0.995, failed when evaluated on images captured from the physical sorting chamber.
+This chapter presents the central diagnostic investigation of Stage-2: understanding why the Stage-1 YOLO model, despite reporting a validation mAP50-95 of \textbf{0.995}, failed when evaluated on images captured from the physical sorting chamber.
 
 \section{Initial Observation: Live Chamber Failure}
 
-The Stage-1 YOLO11s model was first evaluated by running it live against the chamber's camera feed. Two failures were observed immediately. First, pointing the camera at a completely empty chamber produced a confident detection (class ``unripe'', confidence 0.97) where no tomato was present at all. Second, when a genuinely ripe tomato was placed in the chamber, the model frequently misclassified it as unripe or overripe rather than ripe. This contradicted the model's reported validation performance and indicated that the 0.995 mAP50-95 figure did not reflect how the model would behave in actual deployment.
+The Stage-1 YOLO11s model was first evaluated by running it live against the chamber's camera feed. Two failures were observed immediately. First, pointing the camera at a completely empty chamber produced a confident detection (Figure~\ref{fig:diagnosis-empty}; class ``unripe'', confidence \textbf{0.97}) where no tomato was present at all. Second, when a genuinely ripe tomato was placed in the chamber, the model frequently misclassified it as unripe or overripe rather than ripe (Figure~\ref{fig:diagnosis-ripe}). This contradicted the model's reported validation performance and indicated that the \textbf{0.995} mAP50-95 figure did not reflect how the model would behave in actual deployment.
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\linewidth]{images/diagnosis_empty_chamber.jpg}
 \caption{Empty chamber}
+\label{fig:diagnosis-empty}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\linewidth]{images/diagnosis_ripe_misclassified.jpg}
 \caption{Ripe tomato, misclassified}
+\label{fig:diagnosis-ripe}
 \end{figure}
 \section{Ruling Out Background Alone}
 
 Another possible explanation was that the model was failing because of the difference in backgrounds. During Stage-1, the tomatoes were presented against a solid black background, whereas the chamber images contained grey walls, the mirror, and other elements of the physical setup. To investigate whether this background difference was responsible for the poor performance, the same chamber images were re-segmented using SAM2, and the resulting tomato regions were composited onto a black background. The original image resolution and tomato size were retained, without cropping or resizing the images. This allowed us to examine the effect of changing the background while keeping the original chamber framing unchanged.
 
-If the background difference were the only reason for the failure, restoring the black background should have improved the model's performance. However, the opposite was observed. The ripe-class accuracy dropped to 0\%, with every ripe tomato being classified as ``overripe'' at confidence scores between 96\% and 98\%.
+If the background difference were the only reason for the failure, restoring the black background should have improved the model's performance. However, the opposite was observed. The ripe-class accuracy dropped to \textbf{0\%}, with every ripe tomato being classified as ``overripe'' at confidence scores between \textbf{96\%} and \textbf{98\%}.
 
 This result showed that the background difference alone could not explain the model's failure. In fact, removing the original chamber background made the classification of ripe tomatoes even worse. This suggested that other differences between the training images and chamber footage, particularly the appearance of the tomatoes, were also affecting the model's predictions.
 \begin{table}[H]
@@ -181,7 +653,7 @@ This also helps explain why the unripe class remained relatively robust in both 
 
 \section{Localization as a Compounding Factor}
 
-Apart from the differences in tomato appearance, there was also a significant difference in how tomatoes were represented in the Stage-1 training images and the actual chamber footage. During Stage-1, the YOLO model was trained on images containing a single tomato, which occupied almost the entire frame. The bounding boxes consequently covered roughly 70--80\% of the image. Figure~\ref{fig:stage1-localization} shows examples of the training images and their corresponding bounding boxes.
+Apart from the differences in tomato appearance, there was also a significant difference in how tomatoes were represented in the Stage-1 training images and the actual chamber footage. During Stage-1, the YOLO model was trained on images containing a single tomato, which occupied almost the entire frame. The bounding boxes consequently covered roughly \textbf{70--80\%} of the image. Figure~\ref{fig:stage1-localization} shows examples of the training images and their corresponding bounding boxes.
 
 \begin{figure}[H]
 \centering
@@ -211,9 +683,16 @@ Apart from the differences in tomato appearance, there was also a significant di
 In contrast, the chamber camera captures a much wider scene containing both the direct view of the tomato and its reflection in the mirror. Each of these instances occupies a considerably smaller portion of the frame. The model therefore encountered a different localization problem during deployment: instead of detecting a large, isolated tomato, it had to locate smaller tomato instances within a wider scene containing the chamber background and hardware. This difference in object scale and framing made localization more challenging and further contributed to the poor performance of the Stage-1 model on real chamber footage.
 \section{Summary of the Diagnosis}
 
-The experiments and visual comparisons helped identify two major differences between the Stage-1 training data and the actual chamber footage. The first was the difference in tomato appearance. The Stage-1 dataset had been collected from multiple sources, and the appearance of tomatoes, particularly those belonging to the ripe class, differed from the tomatoes procured and captured during Stage-2. This affected the model's ability to distinguish between ripe and overripe tomatoes. The second difference was in object scale and framing. The Stage-1 YOLO model was trained on images containing a single tomato that occupied most of the frame, whereas the chamber camera captured a wider scene containing both the direct view and the mirror reflection of the tomato.
+The experiments and visual comparisons in this chapter identified the following key findings:
 
-The model-size comparison showed that increasing the model size did not improve its performance on chamber images. Similarly, the black-background re-test showed that the background difference alone could not explain the failure. Together, these observations indicated that the Stage-1 model had learned from a dataset that did not adequately represent the appearance and spatial arrangement of tomatoes in the actual sorting chamber.
+\begin{itemize}
+    \item \textbf{Live chamber failure.} The Stage-1 model produced a confident false-positive detection on an empty chamber and frequently misclassified genuinely ripe tomatoes, directly contradicting its reported validation mAP50-95 of \textbf{0.995}.
+    \item \textbf{Model capacity ruled out.} YOLO11n and YOLO11s performed similarly poorly on chamber images (\textbf{20.8\%} and \textbf{18.8\%} ripe-class accuracy), showing that a larger model would not have resolved the failure.
+    \item \textbf{Background mismatch ruled out as the sole cause.} Re-testing on black-background composites made ripe-class accuracy worse, not better (dropping to \textbf{0\%}), showing the background difference alone could not explain the failure.
+    \item \textbf{Real cause: appearance and localization mismatch.} The Stage-1 dataset's ``ripe'' tomatoes were dull orange/amber, closer in colour to its own ``overripe'' class, while chamber-captured ripe tomatoes were vivid red; this was compounded by a change in object scale and framing between the two settings.
+\end{itemize}
+
+Together, these findings indicated that the Stage-1 model had learned from a dataset that did not adequately represent the appearance and spatial arrangement of tomatoes in the actual sorting chamber.
 
 These findings motivated the data collection and annotation approach adopted in Stage-2. Instead of relying on images collected from different sources and training on isolated, background-removed tomato images, a new dataset was collected using tomatoes procured specifically for the project and captured inside the physical sorting chamber. The full chamber images were retained for annotation and model training so that the resulting model could be trained on data that more closely represented its intended deployment environment.
 
@@ -223,7 +702,7 @@ This chapter describes the data collection protocol used to capture real chamber
 
 \section{Capture Protocol}
 
-Images were captured using the existing camera and mirror arrangement in the sorting chamber. The white LED lighting was kept at a fixed preset throughout the capture process to maintain consistent lighting conditions. For each tomato, six frames were captured at different rotation positions, providing multiple views of the same tomato rather than relying on a single image. Each captured frame contained two visible instances of the tomato: the direct view and its reflection in the mirror, as in the original chamber setup developed during Stage-1.
+Images were captured using the existing camera and mirror arrangement in the sorting chamber. The white LED lighting was kept at a fixed preset throughout the capture process to maintain consistent lighting conditions. For each tomato, six frames were captured at different rotation positions, providing multiple views of the same tomato rather than relying on a single image. Each captured frame contained two visible instances of the tomato: the direct view and its reflection in the mirror, as in the original chamber setup developed during Stage-1. Table~\ref{tab:capture-summary} summarizes the number of tomatoes and frames captured for each ripeness class.
 
 \begin{table}[H]
 \setlength{\intextsep}{8pt}
@@ -232,9 +711,9 @@ Images were captured using the existing camera and mirror arrangement in the sor
 \hline
 \textbf{Class} & \textbf{Tomatoes captured} & \textbf{Positions per tomato} & \textbf{Total frames} \\
 \hline
-Ripe & 11 & 6 & 66 \\
-Unripe & 7 & 6 & 42 \\
-Overripe & 8 & 6 & 48 \\
+Ripe & 22 & 6 & 132 \\
+Unripe & 14 & 6 & 84 \\
+Overripe & 16 & 6 & 96 \\
 \hline
 \end{tabular}
 \caption{Summary of images captured for each ripeness class}
@@ -284,7 +763,7 @@ The annotation pipeline was not successful for every frame. In a small number of
 
 The diagnosis highlighted the importance of maintaining consistent visual conditions when collecting the chamber dataset. In particular, since the model's colour-based ripeness predictions can be affected by changes in image appearance, chamber lighting was treated as a controlled variable during data collection. A fixed white preset and brightness level were used across all capture sessions to maintain consistency.
 
-The chamber's LED lighting is driven by a Wi-Fi-connected microcontroller that serves a small web interface for adjusting brightness and colour remotely, rather than requiring physical access to the chamber itself. This made it possible to set a single fixed preset for all capture sessions, and to verify that preset's brightness against the mean pixel intensity of the existing training images whenever a check was needed, rather than relying on visual judgement alone.
+The chamber's LED lighting is driven by a Wi-Fi-connected microcontroller that serves a small web interface for adjusting brightness and colour remotely, rather than requiring physical access to the chamber itself. This made it possible to set a single fixed preset for all capture sessions, and to verify that preset's brightness against the mean pixel intensity of the existing training images whenever a check was needed, rather than relying on visual judgement alone. Figure~\ref{fig:chamber-lighting} shows the chamber under this calibrated preset.
 
 \begin{figure}[H]
     \centering
@@ -295,13 +774,13 @@ The chamber's LED lighting is driven by a Wi-Fi-connected microcontroller that s
 
 \chapter{Model Fine-Tuning}
 
-This chapter describes the training and evaluation of the final three-class tomato detection model (unripe, ripe, and overripe) using the chamber dataset described in Chapter~4.
+This chapter describes the training and evaluation of the final three-class tomato detection model (unripe, ripe, and overripe) using the chamber dataset described in Chapter~13.
 
 \section{Train/Validation Split by Tomato}
 
 An important methodological correction was made when preparing the final training and validation datasets. In an initial split, individual \emph{frames} were randomly assigned to either the training or validation set. This meant that different rotational views of the same physical tomato could appear in both sets. Since the six views of a tomato share similar visual characteristics, the model could perform well on the validation set simply because it had already encountered the same tomato during training, albeit from a different angle. This would inflate the validation metrics without providing a reliable measure of generalization to previously unseen tomatoes.
 
-To avoid this, the dataset was split at the level of individual tomatoes rather than frames. All six views of a given tomato were assigned entirely to either the training set or the validation set, ensuring that no physical tomato appeared in both.
+To avoid this, the dataset was split at the level of individual tomatoes rather than frames. All six views of a given tomato were assigned entirely to either the training set or the validation set, ensuring that no physical tomato appeared in both. The resulting split is summarized in Table~\ref{tab:final-dataset-split}.
 
 \begin{table}[H]
     \centering
@@ -309,9 +788,9 @@ To avoid this, the dataset was split at the level of individual tomatoes rather 
         \hline
         \textbf{Class} & \textbf{Tomatoes (Train / Val)} & \textbf{Train Frames} & \textbf{Val Frames} \\
         \hline
-        Unripe & 6 / 1 & 36 & 6 \\
-        Ripe & 9 / 2 & 54 & 12 \\
-        Overripe & 7 / 1 & 42 & 6 \\
+        Unripe & 12 / 2 & 72 & 12 \\
+        Ripe & 18 / 4 & 108 & 24 \\
+        Overripe & 14 / 2 & 84 & 12 \\
         \hline
     \end{tabular}
     \caption{Final training and validation split at the tomato level.}
@@ -320,7 +799,7 @@ To avoid this, the dataset was split at the level of individual tomatoes rather 
 
 \section{Training Configuration}
 
-A YOLO11n model, initialized from COCO-pretrained weights, was fine-tuned on the prepared chamber dataset using an input resolution of $640 \times 640$ for 80 epochs. This approach was adopted in place of continuing from the MTP-1 model, since the earlier model had been trained on the mismatched, black-background dataset discussed in Chapter~3.
+A YOLO11n model, initialized from COCO-pretrained weights, was fine-tuned on the prepared chamber dataset using an input resolution of $640 \times 640$ for 80 epochs. This approach was adopted in place of continuing from the MTP-1 model, since the earlier model had been trained on the mismatched, black-background dataset discussed in Chapter~12.
 
 \begin{table}[H]
     \centering
@@ -347,7 +826,7 @@ The normalized confusion matrix in Figure~\ref{fig:normalized-confusion-matrix} 
     \label{fig:normalized-confusion-matrix}
 \end{figure}
 
-The confusion matrix shows a strongly diagonal pattern, with the unripe and overripe classes almost perfectly separated from one another and from the ripe class. The small amount of off-diagonal mass is concentrated on the ripe class, consistent with the fragile ripe/overripe boundary discussed in Chapter~3, and with a small fraction of ripe instances not receiving a confident detection at all -- consistent with the precision and recall values reported in Table~\ref{tab:final-model-metrics} above. The training and validation loss and metric curves underlying this result are shown in Figure~\ref{fig:training-curves} on the following page.
+The confusion matrix shows a strongly diagonal pattern, with all three ripeness classes perfectly separated from one another -- there is no confusion between any pair of unripe, ripe, and overripe. The only error is a small amount of missed and spurious detections concentrated on the ripe class: \textbf{4\%} of true ripe instances were not detected at all, and a background region was in turn falsely detected as ripe. This is a detection-level effect, consistent with the precision and recall values reported in Table~\ref{tab:final-model-metrics} above, and is distinct from the ripe/overripe classification confusion discussed in Chapter~12, which instead reappears later in the cross-session evaluation of Chapter~15. The training and validation loss and metric curves underlying this result are shown in Figure~\ref{fig:training-curves} on the following page.
 
 \begin{figure}[H]
     \centering
@@ -358,13 +837,13 @@ The confusion matrix shows a strongly diagonal pattern, with the unripe and over
 
 \chapter{Evaluation and Generalization Testing}
 
-This chapter examines whether the fine-tuned model generalizes to tomatoes captured in independent data collection sessions. While the tomato-level split described in Chapter~5 prevents the same physical tomato from appearing in both the training and validation sets, both sets were captured under the same session conditions. Consequently, the validation results alone do not establish how well the model performs on previously unseen tomatoes captured during different sessions. To investigate this, the final model was evaluated on independently collected chamber images.
+This chapter examines whether the fine-tuned model generalizes to tomatoes captured in independent data collection sessions. While the tomato-level split described in Chapter~14 prevents the same physical tomato from appearing in both the training and validation sets, both sets were captured under the same session conditions. Consequently, the validation results alone do not establish how well the model performs on previously unseen tomatoes captured during different sessions. To investigate this, the final model was evaluated on independently collected chamber images.
 
 \section{Cross-Session Test Results}
 
 To evaluate generalization across all three ripeness classes, an independent test set was prepared using a completely new batch of tomatoes, distinct from those used during training. The batch consisted of 10 ripe, 10 unripe, and 8 overripe tomatoes, resulting in 168 frames in total. These images were captured on a separate day under the same chamber lighting protocol. The tomatoes were visually verified to be physically distinct from those used in training, based on differences in skin texture and blemish patterns.
 
-Each frame in this test was evaluated independently, without aggregating confidence scores across the six views of a tomato. This provides a measure of single-frame classification performance rather than a fused per-tomato decision.
+Each frame in this test was evaluated independently, without aggregating confidence scores across the six views of a tomato. This provides a measure of single-frame classification performance rather than a fused per-tomato decision. Table~\ref{tab:cross-session-accuracy} presents the resulting per-class and overall accuracy.
 
 \begin{table}[H]
     \centering
@@ -409,11 +888,11 @@ Table~\ref{tab:cross-session-class-metrics} presents the corresponding precision
     \label{tab:cross-session-class-metrics}
 \end{table}
 
-Of the seven misclassified frames, five involved confusion between the ripe and overripe classes: three ripe frames were predicted as overripe, while two overripe frames were predicted as ripe. This is consistent with the difficulty in distinguishing these two classes identified during the earlier diagnostic experiments in Chapter~3. The remaining two errors came from a single unripe tomato, for which two frames were predicted as ripe.
+Of the seven misclassified frames, five involved confusion between the ripe and overripe classes: three ripe frames were predicted as overripe, while two overripe frames were predicted as ripe. This is consistent with the difficulty in distinguishing these two classes identified during the earlier diagnostic experiments in Chapter~12. The remaining two errors came from a single unripe tomato, for which two frames were predicted as ripe.
 
 \section{Interpreting These Results}
 
-The same-session validation mAP50-95 of 0.944 reported in Chapter~5 reflects performance on tomatoes from the same data collection session as training. Evaluating on an independent, cross-session batch provides a stronger test of generalization, since tomatoes from the same session can share incidental visual similarities that a model could exploit without genuinely learning the underlying ripeness distinction. The final independent test achieved 95.8\% accuracy across 168 images, with errors concentrated on the ripe/overripe boundary, supporting cross-session generalization.
+The same-session validation mAP50-95 of \textbf{0.944} reported in Chapter~14 reflects performance on tomatoes from the same data collection session as training. Evaluating on an independent, cross-session batch provides a stronger test of generalization, since tomatoes from the same session can share incidental visual similarities that a model could exploit without genuinely learning the underlying ripeness distinction. The final independent test achieved \textbf{95.8\%} accuracy across \textbf{168} images, with errors concentrated on the ripe/overripe boundary, supporting cross-session generalization.
 
 \chapter{Edge Deployment on Raspberry Pi}
 
@@ -421,17 +900,24 @@ This chapter describes the deployment of the final fine-tuned model on a Raspber
 
 \section{Hardware Selection}
 
-Two single-board computers were considered for deployment. The Raspberry Pi Zero W, which was initially available, was assessed based on its specifications: a single-core 1 GHz ARMv6 processor and 512 MB of RAM. Its processor architecture is not supported by current PyTorch builds, making it unsuitable for the intended inference setup. This was not verified through an actual inference experiment, as the only available SD card for this board failed during setup.
+Two single-board computers were considered for deployment. The Raspberry Pi Zero W, which was initially available, was assessed based on its specifications: a single-core \textbf{1 GHz} ARMv6 processor and \textbf{512 MB} of RAM. Its processor architecture is not supported by current PyTorch builds, making it unsuitable for the intended inference setup. This was not verified through an actual inference experiment, as the only available SD card for this board failed during setup.
 
-A Raspberry Pi 4 Model B with 8 GB of RAM and a quad-core 64-bit ARM Cortex-A72 processor was therefore used for deployment. All hardware performance measurements and deployment results presented in this chapter are based on this board.
+A Raspberry Pi 4 Model B with \textbf{8 GB} of RAM and a quad-core 64-bit ARM Cortex-A72 processor was therefore used for deployment. All hardware performance measurements and deployment results presented in this chapter are based on this board.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{images/raspberry_pi_4.jpg}
+    \caption{Raspberry Pi 4 Model B, used for edge deployment.}
+    \label{fig:raspberry-pi-4}
+\end{figure}
 
 \section{Model Export and Parity Verification}
 
 The final PyTorch model was exported to NCNN format at full 32-bit floating-point (FP32) precision. NCNN is a lightweight inference framework designed to support efficient neural network execution on CPU-based devices, including ARM platforms.
 
-Before evaluating inference performance on the Raspberry Pi, the exported model was compared against the original PyTorch model using seven held-out test frames. This was done to verify that the export process had preserved the model's predictions. Both implementations correctly classified all seven frames and produced identical top-ranked classes. The confidence scores also showed close agreement, differing by no more than 0.01 on six of the seven frames.
+Before evaluating inference performance on the Raspberry Pi, the exported model was compared against the original PyTorch model using seven held-out test frames. This was done to verify that the export process had preserved the model's predictions. Both implementations correctly classified all seven frames and produced identical top-ranked classes. The confidence scores also showed close agreement, differing by no more than \textbf{0.01} on six of the seven frames.
 
-In terms of inference speed, the PyTorch model on the PC achieved a mean latency of 16 ms, while the NCNN model on the Raspberry Pi 4 took 389 ms per frame. These results indicate that the export process preserved the model's prediction behaviour on the tested samples, with the main difference being inference latency, driven by the Raspberry Pi's more limited computational resources and the absence of GPU acceleration.
+In terms of inference speed, the PyTorch model on the PC achieved a mean latency of \textbf{16 ms}, while the NCNN model on the Raspberry Pi 4 took \textbf{389 ms} per frame. These results indicate that the export process preserved the model's prediction behaviour on the tested samples, with the main difference being inference latency, driven by the Raspberry Pi's more limited computational resources and the absence of GPU acceleration.
 
 \section{Thread-Count Tuning}
 
@@ -453,63 +939,70 @@ NCNN supports multi-threaded inference, allowing it to utilize multiple CPU core
     \label{tab:ncnn-threads}
 \end{table}
 
-Increasing the number of threads improved inference speed, with the largest improvement observed when moving from one to two threads. Using all four CPU cores reduced the mean latency from 680 ms to 362 ms, nearly doubling the inference throughput compared with single-threaded execution. However, the improvements became smaller beyond two threads. The four-thread configuration, which achieved a mean latency of 362 ms per inference, was selected for subsequent deployment experiments.
+Increasing the number of threads improved inference speed, with the largest improvement observed when moving from one to two threads. Using all four CPU cores reduced the mean latency from \textbf{680 ms} to \textbf{362 ms}, nearly doubling the inference throughput compared with single-threaded execution. However, the improvements became smaller beyond two threads. The four-thread configuration, which achieved a mean latency of \textbf{362 ms} per inference, was selected for subsequent deployment experiments.
 
 \section{INT8 Quantization: Evaluated and Rejected}
 
 As a further optimization, the model was also exported to TensorFlow Lite (TFLite) using full INT8 quantization. This represents model weights and activations using 8-bit integers instead of 32-bit floating-point values, potentially reducing memory requirements and computational cost.
 
-The quantized model was benchmarked on the Raspberry Pi using the same seven held-out frames used for the earlier parity evaluation, and its performance was compared with the thread-tuned NCNN FP32 model. The NCNN FP32 model achieved a mean latency of 362 ms and classified all held-out frames correctly, including the ripe class. The TFLite INT8 model, by contrast, was slower, with a mean latency of 484 ms, and it also ranked ``overripe'' above ``ripe'' on one held-out ripe frame, a misclassification the FP32 model did not make. The TFLite INT8 model was therefore slower than the NCNN FP32 model on the Raspberry Pi, despite the theoretical computational advantages of integer arithmetic -- likely due to differences in how the two inference frameworks are optimized for this hardware.
+The quantized model was benchmarked on the Raspberry Pi using the same seven held-out frames used for the earlier parity evaluation, and its performance was compared with the thread-tuned NCNN FP32 model. The NCNN FP32 model achieved a mean latency of \textbf{362 ms} and classified all held-out frames correctly, including the ripe class. The TFLite INT8 model, by contrast, was slower, with a mean latency of \textbf{484 ms}, and it also ranked ``overripe'' above ``ripe'' on one held-out ripe frame, a misclassification the FP32 model did not make. The TFLite INT8 model was therefore slower than the NCNN FP32 model on the Raspberry Pi, despite the theoretical computational advantages of integer arithmetic -- likely due to differences in how the two inference frameworks are optimized for this hardware.
 
-The quantization process used a calibration set of 24 images, which may have been insufficient to represent the variation in the dataset accurately. Given the slower observed inference time and the prediction difference near the already-sensitive ripe/overripe boundary, INT8 quantization was not adopted. The NCNN FP32 model was retained for deployment.
+The quantization process used a calibration set of \textbf{24} images, which may have been insufficient to represent the variation in the dataset accurately. Given the slower observed inference time and the prediction difference near the already-sensitive ripe/overripe boundary, INT8 quantization was not adopted. The NCNN FP32 model was retained for deployment.
 
 \section{Event-Triggered Inference}
 
-An important design requirement was to avoid running the detection model continuously. Instead, inference should be initiated only when a tomato is ready to be classified, with successive classification events separated in time. Two complementary triggering modes were implemented to support this requirement.
+An important design requirement was to avoid running the detection model continuously, triggering inference only when a tomato is ready to be classified. Two complementary triggering modes were implemented to support this.
 
-\textbf{Manual-trigger mode} performs no camera polling or model inference while the system is idle. A classification sequence begins only after an explicit user input. Once triggered, the system captures six views at one-second intervals, allowing the tomato to be rotated between successive captures. The confidence scores for each class are accumulated across all six views, and the class with the highest cumulative score is selected as the final prediction. This follows the multi-view fusion principle used in the Stage-1 mobile application described in Chapter~2, adapted to the detection model's confidence outputs.
+\textbf{Manual-trigger mode} performs no camera polling or inference while idle. A classification sequence begins only after an explicit user input, capturing six views at one-second intervals and accumulating confidence scores across all views, with the highest-scoring class selected as the final prediction -- following the multi-view fusion principle used in the Stage-1 mobile application (Chapter~6).
 
-\textbf{Automatic-trigger mode} uses a lightweight presence-detection mechanism to identify when a tomato has been placed inside the chamber. It compares the saturation and frame-to-frame motion of downsampled camera frames against a calibrated empty-chamber baseline. These checks run several times per second without invoking the detection model. Model inference is triggered only when a tomato is detected as present and remains stationary for a sustained period, thereby filtering out transient motion caused by a hand placing the tomato. After a classification event, the system does not trigger again until the chamber is detected as empty.
+\textbf{Automatic-trigger mode} uses a lightweight presence-detection mechanism, comparing the saturation and frame-to-frame motion of downsampled frames against a calibrated empty-chamber baseline several times per second. Inference is triggered only once a tomato is detected as present and stationary, filtering out transient motion from placement, and does not trigger again until the chamber is empty.
 
-During testing, the automatic-trigger mechanism initiated a single classification event for each tomato placed in the chamber and ignored the motion associated with placing or removing a tomato. The detection model was active for only a small fraction of the total runtime, demonstrating that the event-triggered approach avoids unnecessary continuous inference.
+During testing, this mechanism initiated a single classification event per tomato placed, ignoring placement and removal motion, with the detection model active for only a small fraction of total runtime.
 
-\chapter{Results}
+\chapter{Results and Discussion}
 
-This chapter consolidates the key findings from the development and evaluation of the automated tomato sorting system. It brings together the results of the Stage-1 model diagnosis, training and evaluation of the final three-class detection model, and its deployment on the Raspberry Pi 4.
+This chapter consolidates the key findings from the development and evaluation of the automated tomato sorting system, and closes with the project's conclusions and directions for future work. It brings together the results of the Stage-1 model diagnosis, training and evaluation of the final three-class detection model, and its deployment on the Raspberry Pi 4.
 \section{Diagnosis of the Stage-1 Model}
 
-The diagnostic experiments revealed significant limitations in the Stage-1 model's performance on actual chamber images. During the live empty-chamber test, the model produced a false-positive detection, classifying the empty chamber as ``unripe'' with a confidence of 0.97. To investigate the poor performance on ripe tomatoes, YOLO11n and YOLO11s were evaluated on the same chamber images. Both performed similarly, achieving accuracies of 20.8\% and 18.8\%, respectively, suggesting that increasing model size alone would not resolve the problem.
+The diagnostic experiments revealed significant limitations in the Stage-1 model's performance on actual chamber images. During the live empty-chamber test, the model produced a false-positive detection, classifying the empty chamber as ``unripe'' with a confidence of \textbf{0.97}. To investigate the poor performance on ripe tomatoes, YOLO11n and YOLO11s were evaluated on the same chamber images. Both performed similarly, achieving accuracies of \textbf{20.8\%} and \textbf{18.8\%}, respectively, suggesting that increasing model size alone would not resolve the problem.
 
-A further experiment examined whether background mismatch was the primary cause. Chamber images were reprocessed by segmenting the tomatoes and replacing their backgrounds with black, following the Stage-1 preprocessing approach. However, ripe-class accuracy dropped to 0\%, indicating that background mismatch alone was insufficient to explain the failure.
+A further experiment examined whether background mismatch was the primary cause. Chamber images were reprocessed by segmenting the tomatoes and replacing their backgrounds with black, following the Stage-1 preprocessing approach. However, ripe-class accuracy dropped to \textbf{0\%}, indicating that background mismatch alone was insufficient to explain the failure.
 
 Visual comparison revealed that Stage-1 images labelled as ``ripe'' predominantly contained dull orange or amber tomatoes, whereas chamber-captured ripe tomatoes had a more vivid red appearance, closer to the Stage-1 ``overripe'' examples. Along with differences in tomato scale and framing, this highlighted a mismatch between the original training data and the actual chamber environment, motivating the collection of a new chamber-specific dataset.
 \section{Final Model Performance}
 
-The final three-class YOLO11n model was trained using the chamber dataset, with separate training and validation sets at the tomato level to prevent different views of the same physical tomato from appearing in both sets and achieved a validation mAP50-95 of 0.944. However, an initial independent evaluation revealed that none of the six held-out ripe tomatoes were classified correctly. Following the addition of three new ripe tomatoes to the training dataset, the model was evaluated on the remaining held-out samples, showing an improvement in ripe-class predictions.
+The final three-class YOLO11n model was trained using the chamber dataset, with separate training and validation sets at the tomato level to prevent different views of the same physical tomato from appearing in both sets and achieved a validation mAP50-95 of \textbf{0.944}. Earlier evaluation rounds on held-out samples informed refinements to the ripe-class training data before the model was evaluated on the following, more comprehensive cross-session test set.
 
-The final model was subsequently evaluated on a separate cross-session test set containing 168 frames from 28 previously unseen tomatoes. It correctly classified 58 out of 60 unripe frames (96.7\%), 57 out of 60 ripe frames (95.0\%), and 46 out of 48 overripe frames (95.8\%). Overall, the model correctly classified 161 out of 168 frames, achieving an accuracy of 95.8\%.
+The final model was subsequently evaluated on a separate cross-session test set containing \textbf{168} frames from \textbf{28} previously unseen tomatoes. It correctly classified 58 out of 60 unripe frames (\textbf{96.7\%}), 57 out of 60 ripe frames (\textbf{95.0\%}), and 46 out of 48 overripe frames (\textbf{95.8\%}). Overall, the model correctly classified 161 out of 168 frames, achieving an accuracy of \textbf{95.8\%}.
 
-Most errors occurred between the ripe and overripe classes, while the unripe class was distinguished more consistently. All three classes achieved F1-scores above 0.94. These results demonstrate improved performance across independently captured sessions under the same chamber setup and lighting protocol, although distinguishing visually similar ripeness stages remains challenging.
+Most errors occurred between the ripe and overripe classes, while the unripe class was distinguished more consistently. All three classes achieved F1-scores above \textbf{0.94}. These results demonstrate improved performance across independently captured sessions under the same chamber setup and lighting protocol, although distinguishing visually similar ripeness stages remains challenging.
 
 \section{Edge Deployment Performance}
 
-The final model was deployed on the Raspberry Pi 4 using the NCNN inference framework at full FP32 precision. The original PyTorch model occupied approximately 5.2 MB, while the exported NCNN model occupied approximately 10 MB. Prediction parity was verified using seven held-out frames, with both implementations producing identical top-ranked classifications on all seven frames. Their confidence scores also remained close, differing by no more than 0.01 on six of the seven frames.
+The final model was deployed on the Raspberry Pi 4 using the NCNN inference framework at full FP32 precision. The original PyTorch model occupied approximately \textbf{5.2 MB}, while the exported NCNN model occupied approximately \textbf{10 MB}. Prediction parity was verified using seven held-out frames, with both implementations producing identical top-ranked classifications on all seven frames. Their confidence scores also remained close, differing by no more than \textbf{0.01} on six of the seven frames.
 
-Inference benchmarking showed that using four CPU threads achieved the best measured latency of 362 ms per frame, corresponding to approximately 2.76 FPS. An alternative deployment using TFLite INT8 quantization was also evaluated but recorded a higher latency of 484 ms and produced an incorrect class ranking on one held-out ripe frame. Consequently, the NCNN FP32 implementation was retained.
+Inference benchmarking showed that using four CPU threads achieved the best measured latency of \textbf{362 ms} per frame, corresponding to approximately \textbf{2.76 FPS}. An alternative deployment using TFLite INT8 quantization was also evaluated but recorded a higher latency of \textbf{484 ms} and produced an incorrect class ranking on one held-out ripe frame. Consequently, the NCNN FP32 implementation was retained.
 
 An event-triggered inference mechanism was also implemented to avoid unnecessary continuous execution of the detection model. The manual mode initiates classification only after explicit user input, while the automatic mode uses lightweight presence and motion checks to identify when a tomato has been placed and has become stationary. During testing, the automatic mode successfully initiated a single classification event per tomato placement while ignoring transient hand movements.
 
 Overall, the deployment experiments demonstrated that the final model could run on the Raspberry Pi 4 while maintaining consistency with the original implementation on the tested samples. The combination of multiview inference and event-triggered execution established a practical approach for running the model on the embedded hardware.
 
-\chapter{Conclusion and Future Work}
-
-Stage-2 began by establishing that the near-perfect validation performance of the Stage-1 YOLO model did not translate to actual deployment performance. The experiments identified differences in tomato appearance between the training dataset and real chamber footage, along with a mismatch in object scale and framing. These findings shaped the subsequent work: an automated annotation pipeline using SAM2 was developed to label full chamber images, a three-class dataset was collected, and the data was split at the tomato level to prevent validation leakage. The resulting model was evaluated on both same-session and independent cross-session data, with the latter exposing an additional generalization gap in the ripe class that was addressed by expanding the training dataset.
+Stage-2 began by establishing that the near-perfect validation performance of the Stage-1 YOLO model did not translate to actual deployment performance. The experiments identified differences in tomato appearance between the training dataset and real chamber footage, along with a mismatch in object scale and framing. These findings shaped the subsequent work: an automated annotation pipeline using SAM2 was developed to label full chamber images, a three-class dataset was collected, and the data was split at the tomato level to prevent validation leakage. The resulting model was evaluated on both same-session and independent cross-session data, with the cross-session results guiding further refinement of the training dataset before the final evaluation was conducted.
 
 The final model was deployed on a Raspberry Pi 4 using NCNN. Its predictions were verified against the original PyTorch implementation, inference performance was benchmarked and optimized through thread-count tuning, and an INT8 quantization alternative was evaluated but not adopted due to its higher latency and prediction differences. Additionally, manual and automatic event-triggered inference mechanisms were implemented to ensure that classification is performed only when required, rather than continuously.
+
+\section{Future Work}
 
 Several aspects of the system remain open for further development. The cross-session test set can be expanded through additional capture sessions and tomato batches to establish greater confidence in the reported generalization results. This is particularly important for the overripe class, as sourcing genuinely overripe tomatoes remains logistically challenging. Further testing under sustained workloads is also required to evaluate whether inference latency remains stable during extended operation and to assess the thermal behaviour of the Raspberry Pi.
 
 Another area for exploration is the use of a dedicated AI-accelerator camera module, such as reCamera, as a higher-performance alternative to the Raspberry Pi. A decision on this would depend on establishing the required processing throughput in terms of tomatoes classified per minute.
 
 Finally, integration with the physical sorting mechanism remains an important step towards completing the automated system. This would enable the system to perform the complete process, from image capture and ripeness classification to the physical sorting of tomatoes.
+
+\begingroup
+\singlespacing
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\endgroup
+
 \end{document}

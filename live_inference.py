@@ -2,7 +2,8 @@ import cv2
 from ultralytics import YOLO
 
 # ─── CONFIG ──────────────────────────────────────────────────────────
-MODEL_PATH = r"D:\MTP-2\runs\detect\train2\weights\best.pt"
+MODEL_PATH = r"D:\MTP-2\YOLO_SAM\runs\fullframe_3class_coco_v2\weights\best.pt"
+# MODEL_PATH = r"D:\MTP-2\runs\detect\train2\weights\best.pt"
 # MODEL_PATH = r"D:\MTP-1\YOLO\runs\detect\train\weights\best.pt"
 CAMERA_INDEX = 1          # same index used in your capture script
 CONF_THRESHOLD = 0.5

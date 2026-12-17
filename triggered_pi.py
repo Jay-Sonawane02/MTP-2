@@ -98,7 +98,7 @@ def main():
     from ultralytics import YOLO
     model = YOLO(MODEL)
     linux = platform.system() == "Linux"
-    cap = cv2.VideoCapture(CAM, cv2.CAP_V4L2 if linux else cv2.CAP_ANY)
+    cap = cv2.VideoCapture(CAM, cv2.CAP_V4L2) if linux else cv2.VideoCapture(CAM)
     if linux:
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)

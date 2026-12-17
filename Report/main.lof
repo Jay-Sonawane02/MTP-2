@@ -1,0 +1,39 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Tomato sorting problem}}{5}{figure.caption.6}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Existing Conveyor Systems}}{8}{figure.caption.7}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces Proposed system architecture}}{9}{figure.caption.8}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces Sample images from the dataset showing different maturity classes}}{11}{figure.caption.9}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {6.1}{\ignorespaces Examples of distorted background leading to misclassfication}}{12}{figure.caption.10}%
+\contentsline {figure}{\numberline {6.2}{\ignorespaces Examples of tomato images with standardized black background}}{13}{figure.caption.11}%
+\contentsline {figure}{\numberline {6.3}{\ignorespaces Successful bounding box localization and extraction of tomato regions}}{14}{figure.caption.12}%
+\contentsline {figure}{\numberline {6.4}{\ignorespaces Failure cases where bounding box localization is inaccurate}}{14}{figure.caption.13}%
+\contentsline {figure}{\numberline {6.5}{\ignorespaces Confusion matrix of the final MobileNetV2 model}}{15}{figure.caption.14}%
+\contentsline {figure}{\numberline {6.6}{\ignorespaces Mobile application interface showing predictions and class probabilities}}{16}{figure.caption.15}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {7.1}{\ignorespaces Segmented tomato images using SAM}}{17}{figure.caption.16}%
+\contentsline {figure}{\numberline {7.2}{\ignorespaces Bounding box generation from SAM-segmented tomato images}}{18}{figure.caption.17}%
+\contentsline {figure}{\numberline {7.3}{\ignorespaces Confusion matrix for YOLO-based detection}}{19}{figure.caption.18}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {12.1}{\ignorespaces Empty chamber}}{34}{figure.caption.19}%
+\contentsline {figure}{\numberline {12.2}{\ignorespaces Ripe tomato, misclassified}}{34}{figure.caption.20}%
+\contentsline {figure}{\numberline {12.3}{\ignorespaces Comparison of tomato appearance in the Stage-1 dataset and the Stage-2 chamber-captured data.}}{36}{figure.caption.22}%
+\contentsline {figure}{\numberline {12.4}{\ignorespaces Examples of Stage-1 training images showing individual tomatoes and their YOLO bounding-box annotations.}}{37}{figure.caption.23}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {13.1}{\ignorespaces Examples of SAM2-generated bounding-box annotations on full chamber images.}}{41}{figure.caption.25}%
+\contentsline {figure}{\numberline {13.2}{\ignorespaces Empty chamber under the fixed white lighting preset.}}{42}{figure.caption.26}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {14.1}{\ignorespaces Normalized confusion matrix on the same-session held-out validation set.}}{44}{figure.caption.29}%
+\contentsline {figure}{\numberline {14.2}{\ignorespaces Training and validation loss and metric curves for the final three-class model.}}{46}{figure.caption.30}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {15.1}{\ignorespaces Confusion matrix for the final cross-session test set.}}{48}{figure.caption.32}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
